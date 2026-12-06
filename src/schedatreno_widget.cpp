@@ -20,7 +20,8 @@
 
 
 #include "schedatreno.h"
-#include "parser_viaggiatreno_treno.h"
+#include "modello_viaggiatreno.h"
+#include "parser_json_viaggiatreno.h"
 #include "schedalistatreni.h"
 
 #include <QGridLayout>
@@ -47,7 +48,7 @@ WidgetDisambiguaNumeroTreno::WidgetDisambiguaNumeroTreno(SchedaQViaggiaTreno* pa
                                          " solitamente se su reti ferroviarie distinte (ad esempio RFI e FERROVIENORD) circolano due treni con"
                                          " lo stesso numero . Per risolvere questa ambiguità ViaggiaTreno propone una lista di treni con la "
                                          "relativa stazione di origine.<br/>Scegliere dalla lista sottostante"
-                                         "  oppure fare clic sul pulsante di chiusura se desiderate semplicemente chiudere questa scheda").arg(numero));
+                                         "  oppure fare doppio clic su una voce, o selezionarla e premere 'Scelta treno'; in alternativa fare clic sul pulsante di chiusura se desiderate semplicemente chiudere questa scheda").arg(numero));
     vbox->addWidget(messaggio);
     QHBoxLayout *hbox = new QHBoxLayout;
     lista= new QListWidget(this);
@@ -77,6 +78,11 @@ WidgetDisambiguaNumeroTreno::WidgetDisambiguaNumeroTreno(SchedaQViaggiaTreno* pa
 
     //connessioni
     connect(btnSceltaStazione, &QPushButton::clicked, this, &WidgetDisambiguaNumeroTreno::sceltaTreno);
+    //doppio clic su una voce: la voce diventa la corrente e si procede come con il pulsante
+    connect(lista, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
+        lista->setCurrentItem(item);
+        sceltaTreno();
+    });
     //la scheda genitore può essere una scheda treno o una lista di treni
     if (auto schedaTreno = qobject_cast<SchedaTreno*>(parent))
         connect(this, &WidgetDisambiguaNumeroTreno::numeroDisambiguato, schedaTreno, &SchedaTreno::cambiaCodiceOrigine);
@@ -90,7 +96,9 @@ void WidgetDisambiguaNumeroTreno::sceltaTreno()
 {
     QListWidgetItem *item = lista->currentItem();
 
-    emit numeroDisambiguato(item->data(Qt::UserRole).toString().section(";",1,1));
+    //il valore è "NUMERO;CODICE;DATA": si tiene anche la data, altrimenti i giorni diversi
+    //dello stesso treno sarebbero indistinguibili
+    emit numeroDisambiguato(item->data(Qt::UserRole).toString().section(";",1,2));
 }
 
 
@@ -286,6 +294,9 @@ void WidgetDatiTreno::impostaStato(TrenoVT::StatoTreno stato)
                 case TrenoVT::TrenoCancellato:
                         m_stato->setText(QString::fromUtf8("Il treno oggi è stato soppresso")); break;
 
+                case TrenoVT::DatiSconosciuti:
+                        m_stato->setText(QString::fromUtf8("Stato sconosciuto")); break;
+
                 default: ;
         }
 
@@ -341,7 +352,7 @@ void WidgetDatiTreno::inizializza()
 //Questo slot viene attivato quando si fa click sul nome di una stazione. Viene emesso un segnale per attivare l'apertura della scheda della stazione corrispondente
 void WidgetDatiTreno::linkAttivato(const QString& testo)
 {
-    emit apriSchedaStazione(ParserViaggiaTrenoBase::sostituisciNomeStazione(testo), true);
+    emit apriSchedaStazione(sostituisciNomeStazione(testo), true);
 }
 
 void WidgetDatiTreno::itemAttivato(QTableWidgetItem* item)
@@ -349,7 +360,7 @@ void WidgetDatiTreno::itemAttivato(QTableWidgetItem* item)
         int col = item->column();
 
         if (col == TrenoVT::colFermata)
-        emit(apriSchedaStazione(ParserViaggiaTrenoBase::sostituisciNomeStazione(item->text()), true));
+        emit(apriSchedaStazione(sostituisciNomeStazione(item->text()), true));
 
 }
 

@@ -32,23 +32,25 @@
 #include <QTabWidget>
 #include <QToolBar>
 
-#include "schedaavvisitrenord.h"
 #include "schedastazione.h"
 #include "schedalistatreni.h"
+#include "schedatreno.h"
 #include "qviaggiatreno.h"
 #include "download_viaggiatreno.h"
-#include "download_trenord.h"
 #include "qledindicator.h"
+#include "debug_rete.h"
 
 QViaggiaTreno::QViaggiaTreno()
 {
     m_licenseDialog = nullptr;
 
-    m_nam = new QNetworkAccessManager(this);
+    if (NetworkAccessManagerDebug::abilitato())
+        m_nam = new NetworkAccessManagerDebug(this);
+    else
+        m_nam = new QNetworkAccessManager(this);
 
     //crea una istanza delle varie classi per il download
     m_downloadViaggiaTreno = new DownloadViaggiaTreno(this, m_nam);
-    m_downloadTrenord = new DownloadTrenord(this, m_nam);
 
     creaAzioni();
     creaMenu();
@@ -101,11 +103,6 @@ void QViaggiaTreno::creaAzioni()
     m_nuovaListaTreniAct->setStatusTip(QString::fromUtf8("Controlla una lista di treni con ViaggiaTreno"));
     m_nuovaListaTreniAct->setIcon(QIcon::fromTheme("view-sort-ascending"));
     connect(m_nuovaListaTreniAct, &QAction::triggered, this, &QViaggiaTreno::nuovaListaTreni);
-
-    m_avvisiTrenordAct = new QAction(QString::fromUtf8("Avvisi Trenord"), this);
-    m_avvisiTrenordAct->setStatusTip(QString::fromUtf8("Controlla gli avvisi di Trenord"));
-    m_avvisiTrenordAct->setIcon(QIcon(":/img/trenord.png"));
-    connect(m_avvisiTrenordAct, &QAction::triggered, this, &QViaggiaTreno::nuovaSchedaAvvisiTrenord);
 
     m_intervalloAct = new QAction(QString::fromUtf8("Cambia intervallo aggiornamento..."), this);
     m_intervalloAct->setStatusTip(QString::fromUtf8("Cambia l'intervallo di aggiornamento della scheda corrente"));
@@ -209,9 +206,6 @@ void QViaggiaTreno::creaMenu()
     m_viaggiatrenoMenu->addAction(m_nuovoTrenoAct);
     m_viaggiatrenoMenu->addAction(m_nuovaListaTreniAct);
     m_viaggiatrenoMenu->addSeparator();
- //TODO rimossa temporaneamente voce scheda trenord ripristinare
- //   m_viaggiatrenoMenu->addAction(m_avvisiTrenordAct);
-    m_viaggiatrenoMenu->addSeparator();
  //TODO: rimuovere commenti quando sarà pronto il codice per l'esportazione/stampa
  //   m_viaggiatrenoMenu->addAction(m_esportaSchedaAct);
  //   m_viaggiatrenoMenu->addAction(m_stampaSchedaAct);
@@ -266,8 +260,6 @@ void QViaggiaTreno::creaToolBar()
     m_mainToolBar->addAction(m_nuovaStazioneAct);
     m_mainToolBar->addAction(m_nuovoTrenoAct);
     m_mainToolBar->addAction(m_nuovaListaTreniAct);
-    //TODO rimossaa icona scheda trenod da toolbar ripristinare
-   // m_mainToolBar->addAction(m_avvisiTrenordAct);
     m_mainToolBar->addSeparator();
  //TODO: rimuovere commenti quando sarà pronto il codice per l'esportazione/stampa
 //    m_mainToolBar->addAction(m_stampaSchedaAct);
@@ -355,8 +347,12 @@ void QViaggiaTreno::ripristinaSchede()
     int schedaCorrente = settings.value("scheda corrente", -1).toInt();
     settings.endGroup();
 
+    //le schede saltate (duplicate o non valide) sfalsano gli indici salvati:
+    //si ricorda la scheda creata per ogni posizione salvata
+    QWidget* daSelezionare = nullptr;
     for (int i = 1; i <= numero; i++)
     {
+        QWidget* creata = nullptr;
         settings.beginGroup(QString("Scheda %1").arg(i));
         //recupera il tipo di scheda
         QString tipo = settings.value("tipo scheda").toString();
@@ -367,8 +363,8 @@ void QViaggiaTreno::ripristinaSchede()
             QString numero = settings.value("numero treno").toString();
             int intervallo = settings.value("intervallo").toInt();
             QString codice = settings.value("codice stazione origine").toString();
-            //crea la scheda
-            nuovoTreno(numero, codice, intervallo);
+            //crea la scheda (nullptr se la corsa è già aperta: la scheda esistente resta quella corrente)
+            creata = nuovoTreno(numero, codice, intervallo);
         }
 
         if (tipo == "stazione")
@@ -378,16 +374,30 @@ void QViaggiaTreno::ripristinaSchede()
             QString stazione = settings.value("nome stazione").toString();
             QString codice = settings.value("codice stazione").toString();
 
+            //una scheda senza nome né codice non può essere aggiornata
+            if (stazione.isEmpty() && codice.isEmpty())
+            {
+                settings.endGroup();
+                continue;
+            }
+
             //crea la scheda ma NON la avvia
-            SchedaStazione *scheda = nuovaStazione(stazione, false, intervallo, true);
+            SchedaStazione *scheda = nuovaStazione(stazione, false, intervallo, true, codice);
+            //nuovaStazione restituisce nullptr se esiste già una scheda per questa stazione
+            if (!scheda)
+            {
+                settings.endGroup();
+                continue;
+            }
+            creata = scheda;
             if (codice != "")
                 scheda->cambiaCodiceStazione(codice);
             else
             {
                 scheda->aggiorna();
                 scheda->avvia();
-                scheda->ripristinaFiltri(settings);
             }
+            scheda->ripristinaFiltri(settings);
         }
 
         if (tipo == "lista treni")
@@ -396,22 +406,19 @@ void QViaggiaTreno::ripristinaSchede()
             QString nomefile = settings.value("nome file").toString();
 
             SchedaListaTreni * scheda = nuovaListaTreni();
+            creata = scheda;
 
             if (nomefile != "")
                 scheda->apriFile(nomefile);
         }
 
-        if (tipo == "avvisi trenord")
-        {
-            SchedaAvvisiTrenord *scheda = nuovaSchedaAvvisiTrenord();
-            const int intervallo = settings.value("intervallo").toInt();
-            if (intervallo > 0)
-                scheda->impostaIntervallo(intervallo);
-        }
         settings.endGroup();
+        if (i - 1 == schedaCorrente)
+            daSelezionare = creata;
     }
     //seleziona come scheda corrente la scheda che era selezionata al momento della chiusura
-    m_schede->setCurrentIndex(schedaCorrente);
+    if (daSelezionare)
+        m_schede->setCurrentWidget(daSelezionare);
 }
 
 void QViaggiaTreno::salvaSchede()

@@ -31,10 +31,8 @@
 class SchedaStazione;
 class SchedaTreno;
 class SchedaListaTreni;
-class SchedaAvvisiTrenord;
 class SchedaQViaggiaTreno;
 class DownloadViaggiaTreno;
-class DownloadTrenord;
 class QLedIndicator;
 class QAction;
 class QDialog;
@@ -49,7 +47,6 @@ class QNetworkAccessManager;
 Q_MOC_INCLUDE("schedastazione.h")
 Q_MOC_INCLUDE("schedatreno.h")
 Q_MOC_INCLUDE("schedalistatreni.h")
-Q_MOC_INCLUDE("schedaavvisitrenord.h")
 
 
 class QViaggiaTreno:public QMainWindow
@@ -66,9 +63,6 @@ public:
     //restituisce un puntatore alla classe per il download da viaggiatreno
     DownloadViaggiaTreno * downloadViaggiaTreno() {return m_downloadViaggiaTreno;}
 
-    //restituisce un puntatore alla classe per il download dal sito Trenord
-    DownloadTrenord* downloadTrenord() {return m_downloadTrenord;}
-
     //restituisce un puntatore ad una scheda dato il suo id
     SchedaQViaggiaTreno* scheda(quint32 id);
 
@@ -84,13 +78,14 @@ public Q_SLOTS:
     void about();
     void visualizzaLicenza();
     void nuovaStazione();
-    SchedaStazione* nuovaStazione(const QString& stazione, bool nomeEsatto = false, int intervallo = 0, bool nonAvviare = false);
+    SchedaStazione* nuovaStazione(const QString& stazione, bool nomeEsatto = false, int intervallo = 0, bool nonAvviare = false,
+                                const QString& codice = QString());
     SchedaListaTreni* nuovaListaTreni();
-    SchedaAvvisiTrenord* nuovaSchedaAvvisiTrenord();
     void nuovoTreno();
     SchedaTreno* nuovoTreno(const QString& numeroTreno, int intervallo = 0);
     SchedaTreno* nuovoTreno(const QString& numeroTreno, const QString& codiceOrigine, int intervallo = 0);
     void chiudiScheda(int id);
+    void verificaCorsaDuplicata(SchedaTreno* scheda);
     void avvia();
     void avviaTutte();
     void ferma();
@@ -121,6 +116,7 @@ public Q_SLOTS:
     void statoViaggiaTrenoCambiato(bool);
 
 private:
+    SchedaTreno* creaSchedaTreno(const QString& numeroTreno, const QString& codiceOrigine, int intervallo);
     void creaWidgetCentrale();
     void creaAzioni();
     void creaMenu();
@@ -139,7 +135,6 @@ private:
     QMenu *m_stazioneMenu, *m_trenoMenu, *m_listaTreniMenu;
     QToolBar *m_mainToolBar, *m_listaToolbar;
     QAction *m_exitAct, *m_nuovaStazioneAct, *m_nuovoTrenoAct, *m_nuovaListaTreniAct;
-    QAction *m_avvisiTrenordAct;
     QAction *m_configuraAct;
     QAction *m_aboutAct, *m_aboutQtAct, *m_licenseAct;
     QAction *m_fermaAct, *m_avviaAct, *m_fermaTutteAct, *m_avviaTutteAct;
@@ -160,7 +155,6 @@ private:
     QMap<quint32, SchedaQViaggiaTreno*> m_listaSchede;
 
     DownloadViaggiaTreno* m_downloadViaggiaTreno;
-    DownloadTrenord* m_downloadTrenord;
     QNetworkAccessManager* m_nam;
 
     //impostazioni

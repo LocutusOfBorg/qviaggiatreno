@@ -20,13 +20,32 @@
 
 
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QSettings>
 #include <QTranslator>
 
+#include "debug_rete.h"
 #include "qviaggiatreno.h"
+
+//le impostazioni erano salvate sotto l'organizzazione "fra74": se esistono solo quelle,
+//le copia nella posizione attuale, senza spostarle, cosi' non si perdono al primo avvio
+static void migraImpostazioniVecchie()
+{
+	QSettings vecchie(QSettings::IniFormat, QSettings::UserScope, "fra74", "QViaggiaTreno");
+	QSettings nuove(QSettings::IniFormat, QSettings::UserScope, "qviaggiatreno", "QViaggiaTreno");
+	const QString origine = vecchie.fileName();
+	const QString destinazione = nuove.fileName();
+	if (QFile::exists(destinazione) || !QFile::exists(origine))
+		return;
+	QDir().mkpath(QFileInfo(destinazione).absolutePath());
+	QFile::copy(origine, destinazione);
+}
 
 int main(int argc, char *argv[])
 {
@@ -34,10 +53,20 @@ int main(int argc, char *argv[])
 	QApplication app(argc, argv);
 
 	//le impostazioni vanno configurate prima di creare qualsiasi finestra
-	QCoreApplication::setOrganizationName("fra74");
+	QCoreApplication::setOrganizationName("qviaggiatreno");
 	QCoreApplication::setApplicationName("QViaggiaTreno");
 	QCoreApplication::setApplicationVersion(QString::fromUtf8(QVT_VERSION));
 	QSettings::setDefaultFormat(QSettings::IniFormat);
+	migraImpostazioniVecchie();
+
+	QCommandLineParser parser;
+	parser.setApplicationDescription("Client Qt per ViaggiaTreno");
+	parser.addHelpOption();
+	QCommandLineOption opzioneDebug(QStringList() << "d" << "debug",
+		"Scrive su stderr ogni richiesta HTTP e la risposta grezza ricevuta.");
+	parser.addOption(opzioneDebug);
+	parser.process(app);
+	NetworkAccessManagerDebug::abilita(parser.isSet(opzioneDebug));
 
 	//traduzioni di Qt per la lingua di sistema, con ripiego sulla traduzione italiana inclusa
 	QTranslator qTranslator;

@@ -22,11 +22,10 @@
 #ifndef SCHEDASTAZIONE_H
 #define SCHEDASTAZIONE_H
 
-#include <QDomDocument>
 #include <QListWidget>
 #include <QSortFilterProxyModel>
 #include "schedaviaggiatreno.h"
-#include "parser_viaggiatreno_stazione.h"
+#include "modello_stazione.h"
 
 #include "ui_wgtstazione.h"
 
@@ -67,13 +66,18 @@ public:
     QString titolo( bool titoloBreve = false) const override;
     void salvaScheda(QSettings& settings) override;
     virtual void ripristinaFiltri(QSettings& settings);
+    //usati dal downloader per consegnare la risposta di Italo in viaggio alla richiesta con generazione
+    bool attendeStazioneItalo(quint64 generazione) const {return m_generazioneItalo == generazione;}
+    void downloadStazioneItaloFinito(quint64 generazione, bool supportata, const QByteArray& risposta,
+                                     const QString& errore = QString());
 
 public Q_SLOTS:
     void aggiorna() override;
     void cambiaCodiceStazione(const QString& nuovoCodice);
     void modificaNomeStazione();
 
-    void downloadFinito(const QString& rispostaVT) override;
+    void downloadStazioniTrovate(const QList<StazioneTrovata>& stazioni) override;
+    void downloadTabelloni(const QList<StazioneVT::DatiTreno>& arrivi, const QList<StazioneVT::DatiTreno>& partenze) override;
     void downloadFallito(const QString& errore) override;
 
     //slot collegati ai widget della scheda (pubblici perché connessi da WidgetStazione)
@@ -88,9 +92,20 @@ private:
     int m_idTabella, m_idNomeSbagliato, m_idNomeAmbiguo;
     bool m_nomeEsatto;
     QString m_stazione, m_codice;
+    //nome usato per la ricerca quando quello completo provoca un errore di ViaggiaTreno
+    QString m_nomeRicerca;
+    //stato del tabellone Italo in viaggio, affiancato a quello di ViaggiaTreno
+    quint64 m_generazioneItalo = 0;
+    QString m_nomeItalo, m_erroreVT, m_erroreItalo, m_aggiornamentoItalo;
+    bool m_vtDisponibile = false, m_italoDisponibile = false, m_italoInAttesa = false, m_vtInAttesa = false;
+    //true quando il monitoraggio è fermo perché il nome non è valido per ViaggiaTreno
+    bool m_fermataPerNome = false;
+    QList<StazioneVT::DatiTreno> m_arriviVT, m_partenzeVT, m_arriviItalo, m_partenzeItalo;
+    void richiediStazioneItalo();
+    void aggiornaTabelloni();
     WidgetStazione* m_widgetStazione;
-    QDomDocument *m_documentoDom;
-    ParserStazioneViaggiaTreno *m_parser;
+    //codici delle stazioni trovate per nome (nome → codice), usati per scegliere la stazione
+    QMap<QString, QString> m_codiciStazioni;
 
     ModelloStazione *m_arrivi,  *m_partenze;
     QSortFilterProxyModel *m_filtroArrivi, *m_filtroPartenze;
@@ -111,6 +126,7 @@ private:
 Q_SIGNALS:
     void downloadStazione(quint32, const QString&);
     void downloadStazioneConCodice(quint32, const QString&);
+    void downloadStazioneItalo(quint32, const QString&, quint64);
 
 };
 
