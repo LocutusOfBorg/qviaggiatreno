@@ -1,4 +1,4 @@
-qviaggiatreno (2026.10-1) UNRELEASED; urgency=medium
+qviaggiatreno (2026.12-1) UNRELEASED; urgency=medium
 
   * Port to Qt 6 and CMake; drop QtWebKit and qmake.
   * Build-depend on qt6-base-dev and debhelper-compat (= 13).

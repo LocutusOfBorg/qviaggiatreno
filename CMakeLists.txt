@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(QViaggiaTreno
-    VERSION 2026.10
+    VERSION 2026.12
     DESCRIPTION "Front-end grafico a ViaggiaTreno"
     HOMEPAGE_URL "https://github.com/M0Rf30/qviaggiatreno"
     LANGUAGES CXX)
